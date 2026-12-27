@@ -294,7 +294,7 @@ def main():
     # Seeds 42-44 for every rate. The rate is chosen per strategy and task by the mean
     # validation metric of the kept epoch; the test metric at that rate is reported beside
     # the test metric at the shared rate 1e-3.
-    LR = (("1e-4", "_lr1e-4"), ("3e-4", "_lr3e-4"), ("1e-3", ""))
+    LR = (("1e-4", "_lr1e-4"), ("3e-4", "_lr3e-4"), ("1e-3", ""), ("3e-3", "_lr3e-3"))
     S3 = (42, 43, 44)
     SHARED_T2 = ("lora_head_r16", "sequential_linear", "sequential_ft", "bitfit", "adapter")
 

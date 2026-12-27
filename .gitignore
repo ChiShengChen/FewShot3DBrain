@@ -90,6 +90,7 @@ outputs/nnunet_results/
 IEEE_JBHI_3dBrainLoRA/FewShot3DBrain_JBHI_*
 IEEE_JBHI_3dBrainLoRA/FewShot3DBrain_arxiv.tar.gz
 IEEE_JBHI_3dBrainLoRA/jbhi-consent_form*.pdf
+IEEE_JBHI_3dBrainLoRA/cover_letter.md
 # image-model teaser drafts (final one is tracked as figures/teaser_gen_v4.png)
 IEEE_JBHI_3dBrainLoRA/新任務*.png
 IEEE_JBHI_3dBrainLoRA/適應策略*.png
