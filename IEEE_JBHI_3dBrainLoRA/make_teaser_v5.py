@@ -1,9 +1,8 @@
 """
-Fig. 1 (teaser) as a fully vector PDF, drawn after the accepted image-model draft
-(figures/teaser_gen_v3.png) so it can be printed at any resolution:
+Fig. 1 (benchmark overview) uses the study's MRI slices and experiment outputs:
   (a) the nine tasks as real held-out slices, grouped by task-head size
   (b) the four adaptation strategies as what is frozen (snowflake) and trained (flame)
-  (c) the decision rule, read from outputs/benchmark_v2 and results/stats_v2.json
+  (c) comparison results from outputs/benchmark_v2
 Only the MRI slices are raster (embedded at native resolution); everything else is paths.
 
   python make_teaser_v5.py          -> figures/teaser_v5.{pdf,png}, teaser_v5_preview.png
@@ -71,7 +70,10 @@ def runs(cfg):
 
 def ms(cfg, task, key, stage="test"):
     v = [r["per_task"][f"task{task}"][stage][key] for r in runs(cfg) if stage in r["per_task"].get(f"task{task}", {})]
-    return (float(np.mean(v)), float(np.std(v))) if v else (np.nan, np.nan)
+    if not v:
+        return np.nan, np.nan
+    sd = float(np.std(v, ddof=1)) if len(v) > 1 else 0.0
+    return float(np.mean(v)), sd
 
 
 # ── drawing primitives (all in inches on one aspect-equal axes) ───────────────
@@ -140,7 +142,7 @@ def mri_cube(cx, cy, s, img):
 
 
 # ── title ─────────────────────────────────────────────────────────────────────
-txt(W / 2, H - 0.3, "Which adaptation strategy for a new task?  What the task inherits decides it: train the large head; fit the small one properly before moving the encoder",
+txt(W / 2, H - 0.3, "Few-shot adaptation of a 3D brain MRI backbone",
     fs=15, color=NAVY, weight="bold", ha="center")
 
 # ── panel frames ──────────────────────────────────────────────────────────────
@@ -182,7 +184,7 @@ def tiles(items, ytop, with_mask, color, head):
 
 y1 = tiles(seg, TOP - 0.85, True, ORANGE, "Large task head: inherits the 8.45M-parameter decoder")
 y2 = tiles(glob_, y1 - 0.42, False, BLUE, "Small task head: ~1K-parameter head on pooled features")
-txt(PA[0] + 0.3, (y2 + BOT) / 2, "One held-out test slice per task; segmentation targets in red.  Six cohorts, five scanners;\nthe head size is a property of the task that is known before any training run.", fs=8, color=MUTED, va="center", linespacing=1.35)
+txt(PA[0] + 0.3, (y2 + BOT) / 2, "Seed-42 test splits. Reference masks are shown in red.", fs=8, color=MUTED, va="center", linespacing=1.35)
 
 # (b) strategies ----------------------------------------------------------------
 panel_head(PB[0], "b", "Adaptation strategies: what is frozen and what is trained")
@@ -195,7 +197,7 @@ txt(RX0 + 0.5, HY, "input", fs=10.5, color=NAVY, weight="bold", ha="center")
 txt((BX[0] + BX[1] + S + D) / 2, HY, "encoder", fs=10.5, color=NAVY, weight="bold", ha="center")
 txt((BX[2] + BX[3] + S + D) / 2, HY, "decoder", fs=10.5, color=NAVY, weight="bold", ha="center")
 txt(HX + HW / 2, HY, "head", fs=10.5, color=NAVY, weight="bold", ha="center")
-rows = [("LoRA + head", "lora", 1.06), ("Linear probe", "probe", 0.78), ("BitFit", "bitfit", 0.78), ("Full fine-tuning", "ft", 0.78)]
+rows = [("LoRA + head", "lora", 1.06), ("Decoder tuning", "probe", 0.78), ("BitFit", "bitfit", 0.78), ("Full fine-tuning", "ft", 0.78)]
 in_img, _ = slice_of(test_case("Task005_IXI_WB"), 0, False)
 y = HY - 0.2
 for label, kind, rh in rows:
@@ -226,7 +228,7 @@ flame(RX0 + 1.12, ly, 0.07); txt(RX0 + 1.24, ly, "= trained for the new task", f
 ax.add_patch(mp.Polygon([(RX0 + 2.92, ly - 0.09), (RX0 + 3.12, ly - 0.06), (RX0 + 3.12, ly + 0.06), (RX0 + 2.92, ly + 0.09)], fc=TRAIN["front"], ec=TRAIN["edge"], lw=0.7, zorder=4))
 txt(RX0 + 3.01, ly, "A", fs=6.5, ha="center"); txt(RX0 + 3.2, ly, "= low-rank adapter (LoRA)", fs=8, color=INK2)
 ax.add_patch(mp.Rectangle((RX0 + 4.6, ly - 0.06), 0.12, 0.12, fc=TRAIN["front"], ec=TRAIN["edge"], lw=0.7, zorder=4))
-txt(RX0 + 4.8, ly, "= trainable bias (BitFit)", fs=8, color=INK2)
+txt(RX0 + 4.8, ly, "= trainable bias", fs=8, color=INK2)
 txt(RX0 + 0.06, ly + 0.26, "Input: 3D MRI, C × 64³ patch (96³ whole head for age / sex).   Backbone: FOMO 3D U-Net; 32 volumes, 100 epochs, one recipe.", fs=7, color=MUTED, ha="left")
 
 # (c) results -------------------------------------------------------------------
@@ -253,46 +255,38 @@ for mi, (mname, col) in enumerate(methods):
         m, s = ms(c, task, "dice"); xs.append(ti + (mi - 1.5) * bw); ys.append(m); es.append(s)
     a1.bar(xs, ys, bw - 0.03, color=col, label=mname, zorder=2); a1.errorbar(xs, ys, es, fmt="none", ecolor=INK2, elinewidth=0.6, capsize=1.5, zorder=3)
 a1.set_xticks(range(4)); a1.set_xticklabels([t[0] for t in tasks]); a1.set_ylim(0, 1.0); a1.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0]); a1.set_ylabel("Dice", fontsize=9, color=INK2)
-a1.set_title("Large head → train it; LoRA matches it, never beats it; BitFit collapses", fontsize=9.5, weight="bold", loc="left", color=INK, pad=7)
+a1.set_title("Segmentation", fontsize=9.5, weight="bold", loc="left", color=INK, pad=7)
 
 a2 = chart(1.62, 3.3)
 gtasks = [("IXI age", 5, "_t5", "r2"), ("OASIS age", 9, "_t9", "r2"), ("IXI sex", 6, "_t6", "auc"), ("OASIS sex", 10, "_t10", "auc")]
-methods2 = methods + [("Closed-form probe", RED)]
-cfg2 = dict(cfg, **{"Closed-form probe": "ridge_probe"})
+methods2 = methods + [("Regularised probe", RED)]
+cfg2 = dict(cfg, **{"Regularised probe": "ridge_probe"})
 bw2 = 0.155
 for mi, (mname, col) in enumerate(methods2):
     xs, ys, es = [], [], []
     for ti, (tl, task, suf, key) in enumerate(gtasks):
         m, s = ms(cfg2[mname] + suf, task, key); xs.append(ti + (mi - 2) * bw2); ys.append(max(m, 0) if key == "r2" else m); es.append(s)
-    a2.bar(xs, ys, bw2 - 0.025, color=col, label=mname if mname == "Closed-form probe" else None, zorder=2); a2.errorbar(xs, ys, es, fmt="none", ecolor=INK2, elinewidth=0.6, capsize=1.5, zorder=3)
+    a2.bar(xs, ys, bw2 - 0.025, color=col, label=mname if mname == "Regularised probe" else None, zorder=2); a2.errorbar(xs, ys, es, fmt="none", ecolor=INK2, elinewidth=0.6, capsize=1.5, zorder=3)
 a2.axhline(0.5, xmin=0.44, xmax=1.0, color=MUTED, lw=0.8, ls=(0, (3, 3)), zorder=1); a2.text(1.5, 0.5, "chance", fontsize=6.8, color=MUTED, ha="center", va="center", zorder=4, bbox=dict(fc="white", ec="none", pad=1.2))
 a2.set_xticks(range(4)); a2.set_xticklabels([t[0] for t in gtasks]); a2.set_ylim(0, 1.0); a2.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0]); a2.set_ylabel("R²  |  AUC", fontsize=9, color=INK2)
-a2.set_title("Small head → a closed-form probe learns from frozen features;\nthe gradient-trained probe and BitFit output a constant", fontsize=9.5, weight="bold", loc="left", color=INK, pad=7)
+a2.set_title("Brain age and sex", fontsize=9.5, weight="bold", loc="left", color=INK, pad=7)
 h1, l1 = a1.get_legend_handles_labels(); h2, l2 = a2.get_legend_handles_labels()
 a2.legend(h1 + h2, l1 + l2, ncol=5, handletextpad=0.4, fontsize=7.8, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.19), handlelength=1.0, columnspacing=0.9)
 
-# ── footer: three findings ─────────────────────────────────────────────────────
+# ── footer: sequential results and evaluation protocol ────────────────────────
 ft_b, _ = ms("sequential_ft_t243", 2, "dice"); ft_b2, _ = ms("sequential_ft_t243", 2, "dice", "test_after_task4")
-ft_i, _ = ms("sequential_ft_t342", 4, "dice"); ft_i2, _ = ms("sequential_ft_t342", 4, "dice", "test_after_task2")
-stats = json.load(open(os.path.join(ROOT, "results", "stats_v2.json")))
-ri = {r["label"].split(":")[0]: r["mean"] for r in stats["seg"] if "RI" in r["label"]}
 nruns = len([f for n in ("n16", "n32", "n64", "nfull") for f in glob.glob(os.path.join(ROOT, "outputs", "benchmark_v2", n, "*", "seed*", "results.json")) if "smoke" not in f])
-sgn = lambda v: f"{v:+.3f}".replace("-", "−")
-take = [(ORANGE, "Forgetting:", f"a second segmentation task erases the first in either\norder (BraTS {ft_b:.2f}→{ft_b2:.2f}); EWC softens it, only freezing prevents it."),
-        (BLUE, "Pretraining:", f"59 of 82 tensors load; under LoRA it equals random\ninit on four tasks ({sgn(ri['BraTS'])} Dice on BraTS); frozen features beat random."),
-        (AQUA, "Protocol:", f"subject-grouped splits, whole-volume inference,\n5 seeds, {nruns} runs, seed-level paired tests, per-strategy learning rate.")]
+take = [(ORANGE, "Sequential fine-tuning", f"BraTS Dice {ft_b:.2f} to {ft_b2:.2f} after ISLES."),
+        (BLUE, "Evaluation", "Subject-grouped splits and whole-volume inference."),
+        (AQUA, "Experiments", f"{nruns:,} runs, with methods paired within each seed.")]
 rbox(PA[0], FOOT0, PC[1] - PA[0], FOOT1 - FOOT0, ec=PANEL_EC, lw=1.4, r=0.12)
 cw = (PC[1] - PA[0]) / 3
-fig.canvas.draw()
 for i, (col, head, body) in enumerate(take):
     x = PA[0] + i * cw
     if i: ax.plot([x, x], [FOOT0 + 0.1, FOOT1 - 0.1], color=PANEL_EC, lw=1.0, zorder=2)
     ax.add_patch(mp.FancyBboxPatch((x + 0.22, (FOOT0 + FOOT1) / 2 - 0.1), 0.2, 0.2, boxstyle="round,pad=0,rounding_size=0.03", fc=col, ec="none", zorder=3))
-    t = txt(x + 0.55, FOOT1 - 0.24, head, fs=9.2, color=NAVY, weight="bold")
-    bb = t.get_window_extent(fig.canvas.get_renderer()).transformed(ax.transData.inverted())
-    l1, l2 = body.split("\n")
-    txt(bb.x1 + 0.05, FOOT1 - 0.24, l1, fs=9.2, color=INK2)
-    txt(x + 0.55, FOOT1 - 0.46, l2, fs=9.2, color=INK2)
+    txt(x + 0.55, FOOT1 - 0.24, head, fs=9.2, color=NAVY, weight="bold")
+    txt(x + 0.55, FOOT1 - 0.46, body, fs=9.2, color=INK2)
 
 out = os.path.join(HERE, "figures")
 for name, dpi in (("teaser_v5.pdf", 300), ("teaser_v5.png", 300), ("teaser_v5_preview.png", 120)):
